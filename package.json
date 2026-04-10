@@ -1,0 +1,22 @@
+{
+  "name": "donnekt",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=22.22.2",
+    "pnpm": ">=10.33.0"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter api dev",
+    "dev:web": "pnpm --filter web dev",
+    "build:web": "pnpm --filter web build",
+    "lint": "pnpm -r lint",
+    "migrate": "bash scripts/migrate.sh"
+  },
+  "packageManager": "pnpm@10.33.0",
+  "pnpm": {
+    "overrides": {
+      "fastify-plugin": "^4.5.1"
+    }
+  }
+}

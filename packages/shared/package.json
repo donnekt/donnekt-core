@@ -1,0 +1,9 @@
+{
+  "name": "@inconnect/shared",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./constants.js",
+    "./utils": "./utils.js"
+  }
+}
