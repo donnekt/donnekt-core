@@ -41,10 +41,36 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: "/builds",
+      component: () => import("@/views/BuildsView.vue"),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: "/realms",
+      component: () => import("@/views/RealmsView.vue"),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: "/faqtor",
+      component: () => import("@/views/FaqtorView.vue"),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: "/signals",
+      component: () => import("@/views/SignalsView.vue"),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: "/profile",
+      component: () => import("@/views/ProfileView.vue"),
+      meta: { requiresAuth: true },
+    },
+    {
       path: "/controls",
       component: () => import("@/views/ControlsView.vue"),
       meta: { requiresAuth: true },
     },
+
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
 });
