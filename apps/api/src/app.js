@@ -9,6 +9,14 @@ import securityPlugin from "./plugins/security.js";
 import rateLimitPlugin from "./plugins/ratelimit.js";
 
 import errorRoutes from "./routes/errors.js";
+import authRoutes from "./routes/auth.js";
+import legalRoutes from "./routes/legal.js";
+import userRoutes from "./routes/users.js";
+import buildRoutes from "./routes/builds.js";
+import realmRoutes from "./routes/realms.js";
+import faqtorRoutes from "./routes/faqtor.js";
+import signalRoutes from "./routes/signals.js";
+import siteRoutes from "./routes/site.js";
 
 import { APP_API_URL } from "@inconnect/shared";
 
@@ -52,16 +60,10 @@ fastify.setErrorHandler(async (error, request, reply) => {
     setImmediate(async () => {
       try {
         await fastify.sql`
-          INSERT INTO server_errors
-            (source, message, stack_trace, request_id, user_id, created_at)
-          VALUES (
-            'server',
-            ${String(error.message).slice(0, 500)},
-            ${String(error.stack || "").slice(0, 5000)},
-            ${requestId},
-            ${request.user?.userId || null},
-            NOW()
-          )
+          INSERT INTO server_errors (source, message, stack_trace, request_id, user_id, created_at)
+          VALUES ('server', ${String(error.message).slice(0, 500)},
+                  ${String(error.stack || "").slice(0, 5000)}, ${requestId},
+                  ${request.user?.userId || null}, NOW())
         `;
       } catch {}
     });
@@ -84,7 +86,16 @@ fastify.get("/health", async () => ({
   timestamp: new Date().toISOString(),
 }));
 
-await fastify.register(errorRoutes, { prefix: "/api/v1" });
+const PREFIX = "/api/v1";
+await fastify.register(errorRoutes, { prefix: PREFIX });
+await fastify.register(authRoutes, { prefix: PREFIX });
+await fastify.register(legalRoutes, { prefix: PREFIX });
+await fastify.register(userRoutes, { prefix: PREFIX });
+await fastify.register(buildRoutes, { prefix: PREFIX });
+await fastify.register(realmRoutes, { prefix: PREFIX });
+await fastify.register(faqtorRoutes, { prefix: PREFIX });
+await fastify.register(signalRoutes, { prefix: PREFIX });
+await fastify.register(siteRoutes, { prefix: PREFIX });
 
 const port = parseInt(process.env.PORT) || 5575;
 const host = process.env.HOST || "0.0.0.0";
