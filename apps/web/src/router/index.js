@@ -6,6 +6,21 @@ const router = createRouter({
   scrollBehavior: () => ({ top: 0 }),
   routes: [
     { path: "/", component: () => import("@/views/HomeView.vue") },
+    { path: "/about", component: () => import("@/views/AboutView.vue") },
+    {
+      path: "/bulletins",
+      component: () => import("@/views/BulletinsView.vue"),
+    },
+    { path: "/insights", component: () => import("@/views/InsightsView.vue") },
+    {
+      path: "/launchpads",
+      component: () => import("@/views/LaunchpadsView.vue"),
+    },
+    {
+      path: "/launchpads/:id",
+      component: () => import("@/views/LaunchpadDetailView.vue"),
+    },
+
     { path: "/register", component: () => import("@/views/RegisterView.vue") },
     { path: "/login", component: () => import("@/views/LoginView.vue") },
     {
@@ -46,6 +61,11 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: "/builds/:id",
+      component: () => import("@/views/BuildDetailView.vue"),
+      meta: { requiresAuth: true },
+    },
+    {
       path: "/realms",
       component: () => import("@/views/RealmsView.vue"),
       meta: { requiresAuth: true },
@@ -70,12 +90,17 @@ const router = createRouter({
       component: () => import("@/views/ControlsView.vue"),
       meta: { requiresAuth: true },
     },
+    {
+      path: "/liquidity",
+      component: () => import("@/views/LiquidityView.vue"),
+      meta: { requiresAuth: true },
+    },
 
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
 });
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const auth = useAuthStore();
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { path: "/login", query: { redirect: to.fullPath } };
