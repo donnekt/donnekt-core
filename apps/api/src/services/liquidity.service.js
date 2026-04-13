@@ -1,28 +1,31 @@
-import { generateInvoiceNumber } from "../utils/uid.js";
+import { AppError, ERROR_CODES } from "../utils/errors.js";
 
 export async function credit(
   sql,
-  { userId, amount, txType, description, referenceId, fiscalYear, fiscalMonth },
+  { userId, amount, txType, description, referenceId },
 ) {
+  const now = new Date();
   await sql.begin(async (tx) => {
     await tx`
       UPDATE user_liquidity
-      SET balance = balance + ${amount}, total_inflow = total_inflow + ${amount}, updated_at = NOW()
+      SET balance      = balance + ${amount},
+          total_inflow = total_inflow + ${amount},
+          last_updated = NOW()
       WHERE user_id = ${userId}
     `;
     await tx`
-      INSERT INTO liquidity_ledger
-        (user_id, direction, amount, tx_type, description, reference_id, created_at)
-      VALUES (${userId}, 'inflow', ${amount}, ${txType}, ${description || null}, ${referenceId || null}, NOW())
-    `;
-    await tx`
       INSERT INTO financial_audit
-        (user_id, tx_type, amount, direction, description, reference_id,
-         fiscal_year, fiscal_month, created_at)
+        (event_type, user_id, amount, currency, description,
+         gateway_ref, fiscal_year, fiscal_month, created_at)
       VALUES (
-        ${userId}, ${txType}, ${amount}, 'inflow', ${description || null}, ${referenceId || null},
-        ${fiscalYear || new Date().getFullYear()},
-        ${fiscalMonth || new Date().getMonth() + 1},
+        ${txType || "credit"},
+        ${userId},
+        ${amount},
+        'RWF',
+        ${description || null},
+        ${referenceId ? String(referenceId) : null},
+        ${now.getFullYear()},
+        ${now.getMonth() + 1},
         NOW()
       )
     `;
@@ -31,12 +34,11 @@ export async function credit(
 
 export async function debit(
   sql,
-  { userId, amount, txType, description, referenceId, fiscalYear, fiscalMonth },
+  { userId, amount, txType, description, referenceId },
 ) {
   const [wallet] =
     await sql`SELECT balance FROM user_liquidity WHERE user_id = ${userId}`;
   if (!wallet || Number(wallet.balance) < amount) {
-    const { AppError, ERROR_CODES } = await import("../utils/errors.js");
     throw new AppError(
       "Insufficient Liquidity balance.",
       ERROR_CODES.PAYMENT_FAILED,
@@ -44,25 +46,28 @@ export async function debit(
     );
   }
 
+  const now = new Date();
   await sql.begin(async (tx) => {
     await tx`
       UPDATE user_liquidity
-      SET balance = balance - ${amount}, total_outflow = total_outflow + ${amount}, updated_at = NOW()
+      SET balance       = balance - ${amount},
+          total_outflow = total_outflow + ${amount},
+          last_updated  = NOW()
       WHERE user_id = ${userId}
     `;
     await tx`
-      INSERT INTO liquidity_ledger
-        (user_id, direction, amount, tx_type, description, reference_id, created_at)
-      VALUES (${userId}, 'outflow', ${amount}, ${txType}, ${description || null}, ${referenceId || null}, NOW())
-    `;
-    await tx`
       INSERT INTO financial_audit
-        (user_id, tx_type, amount, direction, description, reference_id,
-         fiscal_year, fiscal_month, created_at)
+        (event_type, user_id, amount, currency, description,
+         gateway_ref, fiscal_year, fiscal_month, created_at)
       VALUES (
-        ${userId}, ${txType}, ${amount}, 'outflow', ${description || null}, ${referenceId || null},
-        ${fiscalYear || new Date().getFullYear()},
-        ${fiscalMonth || new Date().getMonth() + 1},
+        ${txType || "debit"},
+        ${userId},
+        ${amount},
+        'RWF',
+        ${description || null},
+        ${referenceId ? String(referenceId) : null},
+        ${now.getFullYear()},
+        ${now.getMonth() + 1},
         NOW()
       )
     `;
@@ -78,11 +83,12 @@ export async function getBalance(sql, userId) {
 
 export async function getLedger(sql, userId, limit = 20, offset = 0) {
   const [{ total }] = await sql`
-    SELECT COUNT(*)::int AS total FROM liquidity_ledger WHERE user_id = ${userId}
+    SELECT COUNT(*)::int AS total FROM financial_audit WHERE user_id = ${userId}
   `;
   const rows = await sql`
-    SELECT entry_id, direction, amount, tx_type, description, reference_id, created_at
-    FROM liquidity_ledger
+    SELECT audit_id AS entry_id, event_type AS tx_type, amount,
+           description, gateway_ref AS reference_id, created_at
+    FROM financial_audit
     WHERE user_id = ${userId}
     ORDER BY created_at DESC
     LIMIT ${limit} OFFSET ${offset}

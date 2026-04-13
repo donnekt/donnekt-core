@@ -2,6 +2,7 @@ import "dotenv/config";
 import Fastify from "fastify";
 import { randomUUID } from "crypto";
 
+import cookie from "@fastify/cookie";
 import dbPlugin from "./plugins/db.js";
 import corsPlugin from "./plugins/cors.js";
 import authPlugin from "./plugins/auth.js";
@@ -37,6 +38,7 @@ const fastify = Fastify({
   trustProxy: true,
 });
 
+await fastify.register(cookie);
 await fastify.register(securityPlugin);
 await fastify.register(corsPlugin);
 await fastify.register(rateLimitPlugin);
@@ -70,6 +72,7 @@ fastify.setErrorHandler(async (error, request, reply) => {
       } catch {}
     });
   }
+
   reply.code(isKnown ? statusCode : 500).send({
     error: true,
     message: isKnown
