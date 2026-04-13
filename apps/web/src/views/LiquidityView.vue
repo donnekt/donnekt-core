@@ -3,33 +3,37 @@
     <AppNav />
     <div class="page-body">
       <main class="main-content">
-        <h2>{{ t('liquidity.title') }}</h2>
+        <h2 style="margin-bottom: var(--space-6)">Liquidity</h2>
 
         <div class="card card--elevated liquidity-balance" v-if="balance">
-          <span class="text-label">{{ t('liquidity.balance') }}</span>
-          <p class="text-stat">{{ formatPrice(balance.balance) }}</p>
+          <span class="text-label">Current balance</span>
+          <p class="balance-amount">{{ fmtPrice(balance.balance) }}</p>
           <div class="liquidity-stats">
             <div>
-              <span class="text-label">{{ t('liquidity.inflow') }}</span>
-              <p class="text-muted">{{ formatPrice(balance.totalInflow) }}</p>
+              <span class="text-label">Total inflow</span>
+              <p class="text-muted">{{ fmtPrice(balance.totalInflow) }}</p>
             </div>
             <div>
-              <span class="text-label">{{ t('liquidity.outflow') }}</span>
-              <p class="text-muted">{{ formatPrice(balance.totalOutflow) }}</p>
+              <span class="text-label">Total outflow</span>
+              <p class="text-muted">{{ fmtPrice(balance.totalOutflow) }}</p>
             </div>
           </div>
         </div>
 
-        <div class="ledger-list" v-if="ledger.length">
+        <h4 style="margin: var(--space-6) 0 var(--space-4)">Transaction history</h4>
+        <div v-if="!ledger.length">
+          <p class="text-muted">No transactions yet.</p>
+        </div>
+        <div class="ledger-list" v-else>
           <div v-for="entry in ledger" :key="entry.entryId" class="ledger-row">
-            <span :class="['ledger-direction', `ledger-direction--${entry.direction}`]">
-              {{ entry.direction === 'inflow' ? '+' : '-' }}
+            <span :class="['ledger-dir', `ledger-dir--${entry.direction}`]">
+              {{ entry.direction === 'inflow' ? '↑' : '↓' }}
             </span>
             <div class="ledger-detail">
               <span class="text-label">{{ entry.txType }}</span>
-              <p class="text-muted">{{ entry.description }}</p>
+              <p class="text-muted" v-if="entry.description">{{ entry.description }}</p>
             </div>
-            <span class="text-stat ledger-amount">{{ formatPrice(entry.amount) }}</span>
+            <span class="ledger-amount">{{ fmtPrice(entry.amount) }}</span>
           </div>
         </div>
       </main>
@@ -45,11 +49,13 @@ import AppNav    from '@/components/layout/AppNav.vue'
 import AppFooter from '@/components/layout/AppFooter.vue'
 import AppToast  from '@/components/ui/AppToast.vue'
 import { api }   from '@/utils/api.js'
-import { t }     from '@/utils/i18n.js'
-import { formatPrice } from '@inconnect/shared/utils'
 
 const balance = ref(null)
 const ledger  = ref([])
+
+function fmtPrice(amount, currency = 'RWF') {
+  return `${Number(amount || 0).toLocaleString('en-RW')} ${currency}`
+}
 
 onMounted(async () => {
   try {
@@ -64,14 +70,14 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.liquidity-balance { margin-bottom: var(--space-6); }
-.text-stat         { font-size: var(--text-2xl); margin: var(--space-2) 0; }
-.liquidity-stats   { display: flex; gap: var(--space-8); margin-top: var(--space-4); }
-.ledger-list       { display: flex; flex-direction: column; gap: var(--space-2); }
-.ledger-row        { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
-.ledger-direction  { font-family: var(--font-mono); font-size: var(--text-lg); font-weight: var(--weight-bold); width: 20px; }
-.ledger-direction--inflow  { color: var(--ic-success); }
-.ledger-direction--outflow { color: var(--ic-coral); }
-.ledger-detail     { flex: 1; }
-.ledger-amount     { font-size: var(--text-base); }
+.liquidity-balance  { margin-bottom: var(--space-6); }
+.balance-amount     { font-family: var(--font-mono); font-size: var(--text-2xl); font-weight: var(--weight-bold); color: var(--ic-teal-700); margin: var(--space-2) 0; }
+.liquidity-stats    { display: flex; gap: var(--space-8); margin-top: var(--space-4); }
+.ledger-list        { display: flex; flex-direction: column; }
+.ledger-row         { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
+.ledger-dir         { font-family: var(--font-mono); font-size: var(--text-lg); font-weight: var(--weight-bold); width: 24px; text-align: center; }
+.ledger-dir--inflow  { color: var(--ic-success); }
+.ledger-dir--outflow { color: var(--ic-coral); }
+.ledger-detail      { flex: 1; }
+.ledger-amount      { font-family: var(--font-mono); font-size: var(--text-sm); font-weight: var(--weight-medium); }
 </style>
