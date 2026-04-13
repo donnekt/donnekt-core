@@ -1,5 +1,9 @@
 {
   "name": "@inconnect/ledgr",
   "version": "1.0.0",
-  "type": "module"
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  }
 }
