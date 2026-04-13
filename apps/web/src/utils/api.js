@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_URL || "http://localhost:5575";
+const BASE = import.meta.env.VITE_API_URL || "";
 
 async function request(method, path, body) {
   const opts = {
@@ -6,15 +6,29 @@ async function request(method, path, body) {
     credentials: "include",
     headers: { "Content-Type": "application/json" },
   };
-  if (body) opts.body = JSON.stringify(body);
+  if (body !== undefined) opts.body = JSON.stringify(body);
 
-  const res = await fetch(`${BASE}${path}`, opts);
-  const data = await res.json().catch(() => ({}));
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, opts);
+  } catch (networkErr) {
+    const err = new Error("Cannot reach the server. Check your connection.");
+    err.code = "NETWORK_ERROR";
+    throw err;
+  }
+
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = { message: res.statusText };
+  }
 
   if (!res.ok) {
-    const err = new Error(data.message || "Request failed");
-    err.code = data.code;
+    const err = new Error(data.message || `Request failed (${res.status})`);
+    err.code = data.code || "REQUEST_ERROR";
     err.statusCode = res.status;
+    err.requestId = data.requestId;
     throw err;
   }
 
