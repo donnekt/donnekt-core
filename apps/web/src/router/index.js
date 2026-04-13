@@ -71,6 +71,22 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
 
+    {
+      path: "/launchpads",
+      component: () => import("@/views/LaunchpadsView.vue"),
+    },
+
+    {
+      path: "/launchpads/:id",
+      component: () => import("@/views/LaunchpadDetailView.vue"),
+    },
+
+    {
+      path: "/liquidity",
+      component: () => import("@/views/LiquidityView.vue"),
+      meta: { requiresAuth: true },
+    },
+
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
 });
