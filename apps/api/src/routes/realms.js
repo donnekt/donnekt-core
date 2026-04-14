@@ -5,14 +5,12 @@ export default async function realmRoutes(fastify) {
   fastify.get("/realms", async (request, reply) => {
     const { limit, offset } = parsePagination(request.query);
     const { pursuit } = request.query;
-
     let filter = fastify.sql`r.is_public = true`;
     if (pursuit) filter = fastify.sql`${filter} AND p.slug = ${pursuit}`;
 
     const [{ total }] = await fastify.sql`
       SELECT COUNT(*)::int AS total FROM realms r
-      LEFT JOIN pursuits p ON p.pursuit_id = r.pursuit_id
-      WHERE ${filter}
+      LEFT JOIN pursuits p ON p.pursuit_id = r.pursuit_id WHERE ${filter}
     `;
     const rows = await fastify.sql`
       SELECT r.realm_id, r.name, r.slug, r.description, r.avatar_url,
@@ -35,7 +33,7 @@ export default async function realmRoutes(fastify) {
              u.username AS created_by_username
       FROM realms r
       LEFT JOIN pursuits p ON p.pursuit_id = r.pursuit_id
-      LEFT JOIN users u    ON u.user_id = r.created_by
+      LEFT JOIN users    u ON u.user_id    = r.created_by
       WHERE r.slug = ${request.params.slug}
     `;
     if (!realm)
@@ -49,13 +47,11 @@ export default async function realmRoutes(fastify) {
     async (request, reply) => {
       const realmId = parseInt(request.params.realmId);
       const userId = request.user.userId;
-
       const [realm] = await fastify.sql`
       SELECT realm_id, join_policy FROM realms WHERE realm_id = ${realmId} AND is_public = true
     `;
       if (!realm)
         throw new AppError("Realm not found.", ERROR_CODES.NOT_FOUND, 404);
-
       const [already] = await fastify.sql`
       SELECT 1 FROM realm_members WHERE realm_id = ${realmId} AND user_id = ${userId}
     `;
@@ -67,7 +63,6 @@ export default async function realmRoutes(fastify) {
       INSERT INTO realm_members (realm_id, user_id, status, joined_at)
       VALUES (${realmId}, ${userId}, ${status}, NOW())
     `;
-
       reply.send({
         data: { status },
         message:
@@ -91,17 +86,18 @@ export default async function realmRoutes(fastify) {
   fastify.get("/realms/:realmId/leaderboard", async (request, reply) => {
     const rows = await fastify.sql`
       SELECT rl.rank, rl.builds_count, rl.sparks_received, rl.reactions_received, rl.week_start,
-             u.username, u.firstname, up.avatar_url, ui.display_uid
+             u.username, u.firstname,
+             up.avatar_url,
+             ui.display_uid
       FROM realm_leaderboard rl
-      JOIN users u              ON u.user_id = rl.user_id
-      LEFT JOIN user_profile up ON up.user_id = u.user_id
+      JOIN  users         u  ON u.user_id  = rl.user_id
+      LEFT JOIN user_profile  up ON up.user_id = u.user_id
       LEFT JOIN user_identity ui ON ui.user_id = u.user_id
       WHERE rl.realm_id = ${request.params.realmId}
         AND rl.week_start = (
           SELECT MAX(week_start) FROM realm_leaderboard WHERE realm_id = ${request.params.realmId}
         )
-      ORDER BY rl.rank ASC
-      LIMIT 20
+      ORDER BY rl.rank ASC LIMIT 20
     `;
     reply.send({ data: rows });
   });
