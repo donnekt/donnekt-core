@@ -7,7 +7,6 @@ async function authPlugin(fastify) {
     sign: { expiresIn: process.env.JWT_EXPIRE || "7d" },
   });
 
-  // This is where the 'user' decorator error was likely triggering
   fastify.decorate("authenticate", async (request, reply) => {
     try {
       await request.jwtVerify();
@@ -23,5 +22,4 @@ async function authPlugin(fastify) {
 
 authPlugin[Symbol.for("skip-override")] = true;
 authPlugin[Symbol.for("fastify.display-name")] = "auth";
-
 export default authPlugin;

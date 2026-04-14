@@ -8,8 +8,9 @@ import {
   refreshSession,
 } from "../services/auth.service.js";
 import { rotateRefreshToken } from "../services/token.service.js";
-import { APP_API_URL } from "@inconnect/shared";
 import { AppError, ERROR_CODES } from "../utils/errors.js";
+
+const isDev = process.env.NODE_ENV !== "production";
 
 const COOKIE_OPTS = {
   httpOnly: true,
@@ -28,41 +29,38 @@ const REFRESH_COOKIE_OPTS = {
 };
 
 function issueJwt(fastify, payload) {
-  return fastify.jwt.sign({
-    userId: payload.userId,
-    role: payload.role,
-  });
+  return fastify.jwt.sign({ userId: payload.userId, role: payload.role });
 }
 
-function validateRegisterStep1(body) {
-  const errors = [];
-  if (!body.firstname?.trim()) errors.push("First name is required.");
-  if (!body.lastname?.trim()) errors.push("Last name is required.");
+function validateStep1(body) {
+  const e = [];
+  if (!body.firstname?.trim()) e.push("First name is required.");
+  if (!body.lastname?.trim()) e.push("Last name is required.");
   if (!body.username?.match(/^[a-z0-9_]{3,30}$/))
-    errors.push(
-      "Username must be 3–30 lowercase letters, numbers, or underscores.",
-    );
+    e.push("Username must be 3–30 lowercase letters, numbers, or underscores.");
   if (!body.email?.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/))
-    errors.push("A valid email is required.");
+    e.push("A valid email is required.");
   if (!body.password || body.password.length < 8)
-    errors.push("Password must be at least 8 characters.");
-  if (!/[A-Z]/.test(body.password))
-    errors.push("Password must contain at least one uppercase letter.");
-  if (!/[0-9]/.test(body.password))
-    errors.push("Password must contain at least one number.");
-  return errors;
+    e.push("Password must be at least 8 characters.");
+  if (!/[A-Z]/.test(body.password || ""))
+    e.push("Password must contain at least one uppercase letter.");
+  if (!/[0-9]/.test(body.password || ""))
+    e.push("Password must contain at least one number.");
+  return e;
 }
 
-function validateRegisterStep3(body) {
-  const errors = [];
+function validateStep3(body) {
+  const e = [];
   if (!body.telephone?.match(/^\+?[0-9]{9,15}$/))
-    errors.push("A valid phone number is required.");
-  if (!body.dateOfBirth) errors.push("Date of birth is required.");
-  const dob = new Date(body.dateOfBirth);
-  const age = (Date.now() - dob) / (365.25 * 24 * 60 * 60 * 1000);
-  if (isNaN(dob.getTime()) || age < 7)
-    errors.push("You must be at least 7 years old to register.");
-  return errors;
+    e.push("A valid phone number is required.");
+  if (!body.dateOfBirth) e.push("Date of birth is required.");
+  else {
+    const age =
+      (Date.now() - new Date(body.dateOfBirth)) /
+      (365.25 * 24 * 60 * 60 * 1000);
+    if (isNaN(age) || age < 7) e.push("You must be at least 7 years old.");
+  }
+  return e;
 }
 
 export default async function authRoutes(fastify) {
@@ -74,15 +72,9 @@ export default async function authRoutes(fastify) {
     async (request, reply) => {
       const body = request.body || {};
 
-      const step1Errors = validateRegisterStep1(body);
-      if (step1Errors.length) {
-        throw new AppError(step1Errors[0], ERROR_CODES.VALIDATION_ERROR, 422);
-      }
-
-      const step3Errors = validateRegisterStep3(body);
-      if (step3Errors.length) {
-        throw new AppError(step3Errors[0], ERROR_CODES.VALIDATION_ERROR, 422);
-      }
+      const errs = [...validateStep1(body), ...validateStep3(body)];
+      if (errs.length)
+        throw new AppError(errs[0], ERROR_CODES.VALIDATION_ERROR, 422);
 
       const result = await register(
         fastify.sql,
@@ -93,13 +85,14 @@ export default async function authRoutes(fastify) {
 
       reply.code(201).send({
         data: { userId: result.userId },
-        message: "Account created. Check your email to verify.",
+        message:
+          "Account created. Check your email to verify before logging in.",
       });
     },
   );
 
   fastify.get("/auth/verify-email", async (request, reply) => {
-    const { token } = request.query;
+    const { token } = request.query || {};
     if (!token)
       throw new AppError(
         "Token is required.",
@@ -108,26 +101,25 @@ export default async function authRoutes(fastify) {
       );
 
     const result = await verifyEmail(fastify.sql, token);
+
     const [user] = await fastify.sql`
-      SELECT u.user_id, u.username, r.name AS role
+      SELECT u.user_id, u.username, u.firstname, r.name AS role
       FROM users u JOIN roles r ON r.role_id = u.role_id
       WHERE u.user_id = ${result.userId}
     `;
 
-    const token_ = issueJwt(fastify, { userId: user.userId, role: user.role });
-    const refresh = await rotateRefreshToken(
+    const jwt = issueJwt(fastify, { userId: user.userId, role: user.role });
+    const refresh = await createRefreshToken(
       fastify.sql,
-      null,
       user.userId,
       request.headers["user-agent"],
       request.clientIp,
-    ).catch(() => null);
+    );
 
-    if (refresh) reply.setCookie("ic_refresh", refresh, REFRESH_COOKIE_OPTS);
-    reply.setCookie("ic_token", token_, COOKIE_OPTS);
-
+    reply.setCookie("ic_token", jwt, COOKIE_OPTS);
+    reply.setCookie("ic_refresh", refresh, REFRESH_COOKIE_OPTS);
     reply.send({
-      data: { verified: true },
+      data: { verified: true, firstname: user.firstname },
       message: "Email verified. Welcome to InConnect.",
     });
   });
@@ -139,9 +131,9 @@ export default async function authRoutes(fastify) {
     },
     async (request, reply) => {
       const { identifier, password, rememberMe } = request.body || {};
-      if (!identifier || !password) {
+      if (!identifier?.trim() || !password) {
         throw new AppError(
-          "Identifier and password are required.",
+          "Email/username and password are required.",
           ERROR_CODES.VALIDATION_ERROR,
           422,
         );
@@ -149,29 +141,22 @@ export default async function authRoutes(fastify) {
 
       const user = await login(
         fastify.sql,
-        { identifier, password, rememberMe },
+        { identifier: identifier.trim(), password, rememberMe },
         request.clientIp,
         request.headers["user-agent"],
       );
 
-      const jwtToken = issueJwt(fastify, {
-        userId: user.userId,
-        role: user.role,
-      });
-      const cookieMaxAge = rememberMe ? 60 * 24 * 60 * 60 : 7 * 24 * 60 * 60;
+      const maxAge = rememberMe ? 60 * 24 * 60 * 60 : 7 * 24 * 60 * 60;
+      const jwt = issueJwt(fastify, { userId: user.userId, role: user.role });
 
-      reply.setCookie("ic_token", jwtToken, {
-        ...COOKIE_OPTS,
-        maxAge: cookieMaxAge,
-      });
-      if (user.refreshToken) {
-        reply.setCookie("ic_refresh", user.refreshToken, REFRESH_COOKIE_OPTS);
-      }
+      reply.setCookie("ic_token", jwt, { ...COOKIE_OPTS, maxAge });
+      reply.setCookie("ic_refresh", user.refreshToken, REFRESH_COOKIE_OPTS);
 
       reply.send({
         data: {
           userId: user.userId,
           firstname: user.firstname,
+          lastname: user.lastname,
           username: user.username,
           role: user.role,
         },
@@ -188,7 +173,6 @@ export default async function authRoutes(fastify) {
     async (request, reply) => {
       const refresh = request.cookies?.ic_refresh;
       await logout(fastify.sql, request.user.userId, refresh);
-
       reply.clearCookie("ic_token", { path: "/" });
       reply.clearCookie("ic_refresh", { path: "/api/v1/auth" });
       reply.send({ data: null, message: "Logged out." });
@@ -200,19 +184,24 @@ export default async function authRoutes(fastify) {
     if (!rawRefresh)
       throw new AppError("No refresh token.", ERROR_CODES.UNAUTHORIZED, 401);
 
-    const { createHash } = await import("crypto");
-    const hash = createHash("sha256").update(rawRefresh).digest("hex");
+    const { hashTokenForStorage } =
+      await import("../services/token.service.js");
+    const hash = hashTokenForStorage(rawRefresh);
+
     const [row] = await fastify.sql`
       SELECT user_id FROM refresh_tokens
       WHERE token_hash = ${hash} AND is_revoked = false AND expires_at > NOW()
     `;
     if (!row)
-      throw new AppError("Session expired.", ERROR_CODES.TOKEN_EXPIRED, 401);
+      throw new AppError(
+        "Session expired. Please log in again.",
+        ERROR_CODES.TOKEN_EXPIRED,
+        401,
+      );
 
     const [user] = await fastify.sql`
       SELECT u.user_id, r.name AS role FROM users u
-      JOIN roles r ON r.role_id = u.role_id
-      WHERE u.user_id = ${row.userId}
+      JOIN roles r ON r.role_id = u.role_id WHERE u.user_id = ${row.userId}
     `;
 
     const newRefresh = await refreshSession(
@@ -223,11 +212,8 @@ export default async function authRoutes(fastify) {
       request.clientIp,
     );
 
-    const jwtToken = issueJwt(fastify, {
-      userId: user.userId,
-      role: user.role,
-    });
-    reply.setCookie("ic_token", jwtToken, COOKIE_OPTS);
+    const jwt = issueJwt(fastify, { userId: user.userId, role: user.role });
+    reply.setCookie("ic_token", jwt, COOKIE_OPTS);
     reply.setCookie("ic_refresh", newRefresh, REFRESH_COOKIE_OPTS);
     reply.send({ data: { refreshed: true }, message: "Session refreshed." });
   });
@@ -238,21 +224,19 @@ export default async function authRoutes(fastify) {
       config: { rateLimit: { max: 5, timeWindow: "15 minutes" } },
     },
     async (request, reply) => {
-      const { email: emailAddr } = request.body || {};
-      if (!emailAddr)
+      const { email } = request.body || {};
+      if (!email?.trim())
         throw new AppError(
           "Email is required.",
           ERROR_CODES.VALIDATION_ERROR,
           422,
         );
-
       await forgotPassword(
         fastify.sql,
-        emailAddr,
+        email,
         request.clientIp,
         request.headers["user-agent"],
       );
-
       reply.send({
         data: null,
         message:
@@ -268,13 +252,12 @@ export default async function authRoutes(fastify) {
     },
     async (request, reply) => {
       const { token, password } = request.body || {};
-      if (!token || !password) {
+      if (!token || !password)
         throw new AppError(
           "Token and new password are required.",
           ERROR_CODES.VALIDATION_ERROR,
           422,
         );
-      }
       if (
         password.length < 8 ||
         !/[A-Z]/.test(password) ||
@@ -286,7 +269,6 @@ export default async function authRoutes(fastify) {
           422,
         );
       }
-
       await resetPassword(
         fastify.sql,
         token,
@@ -294,7 +276,6 @@ export default async function authRoutes(fastify) {
         request.clientIp,
         request.headers["user-agent"],
       );
-
       reply.send({
         data: null,
         message: "Password updated. You can now log in.",
@@ -308,8 +289,8 @@ export default async function authRoutes(fastify) {
       config: { rateLimit: { max: 3, timeWindow: "15 minutes" } },
     },
     async (request, reply) => {
-      const { email: emailAddr } = request.body || {};
-      if (!emailAddr)
+      const { email } = request.body || {};
+      if (!email?.trim())
         throw new AppError(
           "Email is required.",
           ERROR_CODES.VALIDATION_ERROR,
@@ -318,21 +299,19 @@ export default async function authRoutes(fastify) {
 
       const [user] = await fastify.sql`
       SELECT user_id, firstname, email, email_verified FROM users
-      WHERE email = ${emailAddr.toLowerCase()}
+      WHERE email = ${email.toLowerCase().trim()}
     `;
-
       if (user && !user.emailVerified) {
         const { createEmailVerifyToken } =
           await import("../services/token.service.js");
-        const token = await createEmailVerifyToken(fastify.sql, user.userId);
-        const link = `${process.env.APP_URL || "https://inconnect.com"}/verify-email?token=${token}`;
+        const { sendEmail } = await import("../services/email.service.js");
         const { email: emailMsg } =
           await import("../messages/email.messages.js");
+        const tok = await createEmailVerifyToken(fastify.sql, user.userId);
+        const link = `${process.env.APP_URL || "https://inconnect.com"}/verify-email?token=${tok}`;
         setImmediate(async () => {
           try {
-            await (
-              await import("./email.service.js")
-            ).sendEmail({
+            await sendEmail({
               to: user.email,
               subject: emailMsg.verifySubject(),
               html: emailMsg.verifyHtml(user.firstname, link),
@@ -340,7 +319,6 @@ export default async function authRoutes(fastify) {
           } catch {}
         });
       }
-
       reply.send({
         data: null,
         message:
@@ -348,4 +326,27 @@ export default async function authRoutes(fastify) {
       });
     },
   );
+
+  if (isDev) {
+    fastify.get("/auth/dev-verify/:email", async (request, reply) => {
+      const [user] = await fastify.sql`
+        SELECT user_id FROM users WHERE email = ${request.params.email}
+      `;
+      if (!user)
+        return reply
+          .code(404)
+          .send({ error: true, message: "User not found." });
+      await fastify.sql`
+        UPDATE users SET email_verified = true, account_status = 'active' WHERE user_id = ${user.userId}
+      `;
+      await fastify.sql`DELETE FROM email_verify_tokens WHERE user_id = ${user.userId}`;
+      reply.send({ data: null, message: "Email verified (dev only)." });
+    });
+  }
+}
+
+async function createRefreshToken(sql, userId, userAgent, ipAddress) {
+  const { createRefreshToken: _create } =
+    await import("../services/token.service.js");
+  return _create(sql, userId, userAgent, ipAddress);
 }

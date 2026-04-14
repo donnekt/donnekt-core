@@ -6,9 +6,8 @@ export async function notifyUser(
   userId,
   { subject, html, smsText, signalTitle, signalBody, signalType = "info" },
 ) {
-  const [prefs] = await sql`
-    SELECT notif_channel FROM user_controls WHERE user_id = ${userId}
-  `;
+  const [prefs] =
+    await sql`SELECT notif_channel FROM user_controls WHERE user_id = ${userId}`;
   const channel = prefs?.notifChannel || "email";
 
   const [user] =
@@ -35,8 +34,8 @@ export async function notifyUser(
     setImmediate(async () => {
       try {
         await sql`
-          INSERT INTO signals (user_id, title, body, signal_type, created_at)
-          VALUES (${userId}, ${signalTitle}, ${signalBody || null}, ${signalType}, NOW())
+          INSERT INTO signals (user_id, type, title, body, created_at)
+          VALUES (${userId}, ${signalType}, ${signalTitle}, ${signalBody || null}, NOW())
         `;
       } catch {}
     });

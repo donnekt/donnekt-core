@@ -12,11 +12,9 @@ export default async function signalRoutes(fastify) {
       SELECT COUNT(*)::int AS total FROM signals WHERE user_id = ${userId}
     `;
       const rows = await fastify.sql`
-      SELECT signal_id, title, body, signal_type, is_read, created_at
-      FROM signals
-      WHERE user_id = ${userId}
-      ORDER BY created_at DESC
-      LIMIT ${limit} OFFSET ${offset}
+      SELECT signal_id, type, title, body, is_read, created_at
+      FROM signals WHERE user_id = ${userId}
+      ORDER BY created_at DESC LIMIT ${limit} OFFSET ${offset}
     `;
       reply.send(paginatedResponse(rows, total, limit, offset));
     },
@@ -26,10 +24,9 @@ export default async function signalRoutes(fastify) {
     "/signals/:signalId/read",
     { onRequest: [fastify.authenticate] },
     async (request, reply) => {
-      const { signalId } = request.params;
       await fastify.sql`
       UPDATE signals SET is_read = true
-      WHERE signal_id = ${signalId} AND user_id = ${request.user.userId}
+      WHERE signal_id = ${request.params.signalId} AND user_id = ${request.user.userId}
     `;
       reply.send({ data: null, message: "Marked as read." });
     },

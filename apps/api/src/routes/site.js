@@ -46,4 +46,32 @@ export default async function siteRoutes(fastify) {
     const config = Object.fromEntries(rows.map((r) => [r.key, r.value]));
     reply.send({ data: config });
   });
+
+  // Added new:
+  fastify.get("/site/bulletins", async (_request, reply) => {
+    const rows = await fastify.sql`
+      SELECT bulletin_id, title, body, published_at
+      FROM bulletins
+      WHERE is_public = true AND (expires_at IS NULL OR expires_at > NOW())
+      ORDER BY published_at DESC LIMIT 20
+    `;
+    reply.send({ data: rows });
+  });
+
+  fastify.get("/site/insights", async (_request, reply) => {
+    const rows = await fastify.sql`
+      SELECT insight_id, title, slug, excerpt, published_at
+      FROM insights
+      WHERE is_published = true
+      ORDER BY published_at DESC LIMIT 20
+    `;
+    reply.send({ data: rows });
+  });
+
+  fastify.get("/site/nationalities", async (_request, reply) => {
+    const rows = await fastify.sql`
+      SELECT nationality_id AS id, code, name FROM nationality WHERE is_active = true ORDER BY name ASC
+    `;
+    reply.send({ data: rows });
+  });
 }
