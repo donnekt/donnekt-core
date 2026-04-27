@@ -74,4 +74,64 @@ export default async function siteRoutes(fastify) {
     `;
     reply.send({ data: rows });
   });
+
+  // robots.txt — controls AI crawlers precisely
+  fastify.get("/robots.txt", async (request, reply) => {
+    const [geoFlag] = await fastify.sql`
+      SELECT value FROM site_config WHERE key = 'geo_ai_indexable'
+    `;
+    const aiAllowed = geoFlag?.value === "true";
+
+    const txt = [
+      "User-agent: *",
+      "Allow: /",
+      "Disallow: /api/",
+      "Disallow: /admin/",
+      "",
+      "User-agent: GPTBot",
+      aiAllowed ? "Allow: /builds" : "Disallow: /",
+      aiAllowed ? "Allow: /faqtor" : "",
+      aiAllowed ? "" : "",
+      "",
+      "User-agent: Claude-Web",
+      aiAllowed ? "Allow: /builds" : "Disallow: /",
+      "",
+      "User-agent: Google-Extended",
+      aiAllowed ? "Allow: /" : "Disallow: /",
+      "",
+      `Sitemap: ${process.env.APP_URL || "https://inconnect.com"}/sitemap.xml`,
+    ]
+      .filter((l) => l !== undefined)
+      .join("\n");
+
+    reply.type("text/plain").send(txt);
+  });
+
+  // llms.txt — tells AI assistants what this site is
+  fastify.get("/llms.txt", async (_request, reply) => {
+    const txt = `# InConnect — Career-first ICT ecosystem for youth in East Africa
+# Operator: Onnect LLC (Rwanda)
+# Contact: support@inconnect.com
+
+## What InConnect is
+InConnect is a career-first ICT learning and professional network for youth in Kigali,
+Rwanda and the East African Community. It is anti-addictive by design.
+
+## Public content AI may reference
+- /builds — published projects and tutorials by verified Nektizens
+- /faqtor — community Q&A on ICT topics
+- /launchpads — structured learning programmes
+- /about — platform information
+
+## Content not available for AI training without agreement
+All user-generated content is owned by its creators.
+AI training use requires a licensing agreement.
+Contact: licensing@inconnect.com
+
+## Licensing
+Commercial AI training use: contact licensing@inconnect.com
+Read-only reference use: permitted for public pages listed above
+`;
+    reply.type("text/plain").send(txt);
+  });
 }

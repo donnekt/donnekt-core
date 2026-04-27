@@ -5,12 +5,11 @@ import router from "./router/index.js";
 import "./assets/css/main.css";
 
 const app = createApp(App);
-
-app.use(createPinia());
+const pinia = createPinia();
+app.use(pinia);
 app.use(router);
 
-app.config.errorHandler = (err, _instance, info) => {
-  console.error(err);
+app.config.errorHandler = (err) => {
   fetch("/api/v1/errors/client", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -18,10 +17,21 @@ app.config.errorHandler = (err, _instance, info) => {
       message: err?.message,
       stack: err?.stack,
       url: window.location.href,
-      userAgent: navigator.userAgent,
-      info,
     }),
   }).catch(() => {});
 };
 
-app.mount("#app");
+async function boot() {
+  const { useAuthStore } = await import("./stores/auth.js");
+  const { api } = await import("./utils/api.js");
+  const auth = useAuthStore();
+
+  try {
+    const res = await api.get("/api/v1/users/me");
+    if (res.data) auth.setSession(res.data);
+  } catch {}
+
+  app.mount("#app");
+}
+
+boot();

@@ -18,13 +18,26 @@ export default defineConfig({
       ),
     },
   },
+  build: {
+    target: "es2022",
+    minify: "esbuild",
+    sourcemap: false,
+    cssCodeSplit: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "vue-vendor": ["vue", "vue-router", "pinia"],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {
-      "/api": {
-        target: "http://127.0.0.1:5575",
-        changeOrigin: false,
-      },
+      "/api": { target: "http://127.0.0.1:5575", changeOrigin: false },
+      "/robots.txt": { target: "http://127.0.0.1:5575", changeOrigin: false },
+      "/llms.txt": { target: "http://127.0.0.1:5575", changeOrigin: false },
+      "/sitemap.xml": { target: "http://127.0.0.1:5575", changeOrigin: false },
     },
   },
 });

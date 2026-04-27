@@ -17,7 +17,7 @@ const COOKIE_OPTS = {
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax",
   path: "/",
-  maxAge: 7 * 24 * 60 * 60,
+  maxAge: 14 * 24 * 60 * 60, // 14 days default
 };
 
 const REFRESH_COOKIE_OPTS = {
@@ -146,7 +146,8 @@ export default async function authRoutes(fastify) {
         request.headers["user-agent"],
       );
 
-      const maxAge = rememberMe ? 60 * 24 * 60 * 60 : 7 * 24 * 60 * 60;
+      const maxAge =
+        rememberMe === false ? 7 * 24 * 60 * 60 : 14 * 24 * 60 * 60;
       const jwt = issueJwt(fastify, { userId: user.userId, role: user.role });
 
       reply.setCookie("ic_token", jwt, { ...COOKIE_OPTS, maxAge });

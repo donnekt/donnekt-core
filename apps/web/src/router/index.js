@@ -101,6 +101,7 @@ const router = createRouter({
 });
 
 router.beforeEach(async (to) => {
+  const { useAuthStore } = await import("@/stores/auth.js");
   const auth = useAuthStore();
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { path: "/login", query: { redirect: to.fullPath } };
