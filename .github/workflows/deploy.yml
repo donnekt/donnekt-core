@@ -1,0 +1,37 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    name: Deploy donnekt-core
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: 92.113.21.12
+          port: 2222
+          username: gadmin
+          key: ${{ secrets.VPS_DEPLOY_KEY }}
+          script_stop: true
+          script: |
+            set -e
+            cd /opt/apps/donnekt/donnekt-core
+            echo "=== DEPLOY START: $(date) ===" >> logs/deploy/deploy.log
+
+            # Pull latest code
+            git fetch origin main
+            git reset --hard origin/main
+
+            # Run deploy script
+            bash scripts/deploy.sh 2>&1 | tee -a logs/deploy/deploy.log
+
+            echo "=== DEPLOY DONE: $(date) ===" >> logs/deploy/deploy.log
