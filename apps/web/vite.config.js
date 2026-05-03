@@ -20,7 +20,7 @@ export default defineConfig({
   },
   build: {
     target: "es2022",
-    minify: "esbuild",
+    minify: "oxc",
     sourcemap: false,
     cssCodeSplit: true,
     rollupOptions: {
@@ -28,8 +28,8 @@ export default defineConfig({
         manualChunks(id) {
           if (
             id.includes("node_modules/vue") ||
-            id.includes("node_modules/vue-router") ||
-            id.includes("node_modules/pinia")
+            id.includes("node_modules/pinia") ||
+            id.includes("node_modules/vue-router")
           ) {
             return "vue-vendor";
           }
